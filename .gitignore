@@ -47,3 +47,6 @@ macos/Flutter/ephemeral/
 
 # Superpowers (SDD scratch)
 .superpowers/
+
+# Design docs (local only)
+docs/
