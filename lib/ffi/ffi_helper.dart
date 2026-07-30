@@ -64,6 +64,10 @@ typedef NsshScpUploadDart = int Function(int sessionId, Pointer<Utf8> local, Poi
 typedef NsshScpDownloadNative = Uint8 Function(Uint32 sessionId, Pointer<Utf8> remote, Pointer<Utf8> local, Pointer<Void> progressCb);
 typedef NsshScpDownloadDart = int Function(int sessionId, Pointer<Utf8> remote, Pointer<Utf8> local, Pointer<Void> progressCb);
 
+// SCP 进度回调类型（NativeCallable.listener 要求 Void 返回）
+typedef ProgressCallbackNative = Void Function(Uint32, Pointer<Utf8>, Uint64, Uint64);
+typedef ProgressCallbackDart = void Function(int, Pointer<Utf8>, int, int);
+
 typedef NsshInitLoggingNative = Void Function();
 typedef NsshInitLoggingDart = void Function();
 
