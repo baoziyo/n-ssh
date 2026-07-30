@@ -4,7 +4,8 @@ import 'dart:io';
 /// 按平台加载 Rust 动态库
 DynamicLibrary loadNativeLibrary() {
   if (Platform.isMacOS) {
-    return DynamicLibrary.open('rust/target/release/libnssh_core.dylib');
+    final execDir = File(Platform.resolvedExecutable).parent.path;
+    return DynamicLibrary.open('$execDir/../Frameworks/libnssh_core.dylib');
   } else if (Platform.isLinux) {
     return DynamicLibrary.open('libnssh_core.so');
   } else if (Platform.isWindows) {
