@@ -98,7 +98,7 @@ class _ConnectionFormState extends State<ConnectionForm> {
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<AuthType>(
-              value: _authType,
+              initialValue: _authType,
               decoration: const InputDecoration(labelText: '认证方式'),
               items: const [
                 DropdownMenuItem(value: AuthType.password, child: Text('密码')),

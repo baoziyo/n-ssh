@@ -1,0 +1,18 @@
+# cbindgen 配置 — 从 Rust FFI 生成 C header
+language = "C"
+include_guard = "NSSH_H"
+
+[parse]
+parse_deps = false
+include = ["nssh-core"]
+
+[export]
+include = [
+    "NsshError",
+    "ErrorCode",
+    "AuthType",
+    "AuthTypeC",
+    "ExecResultC",
+    "ShellDataCallback",
+    "ProgressCallback",
+]

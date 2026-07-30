@@ -62,5 +62,5 @@ class ScpNotifier extends StateNotifier<List<ScpTask>> {
 
 final scpProvider = StateNotifierProvider<ScpNotifier, List<ScpTask>>((ref) {
   final bridge = ref.watch(isolateBridgeProvider);
-  return ScpNotifier(bridge ?? IsolateBridge());
+  return ScpNotifier(bridge);
 });

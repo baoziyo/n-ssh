@@ -78,5 +78,5 @@ class SessionNotifier extends StateNotifier<Map<int, Session>> {
 
 final sessionProvider = StateNotifierProvider<SessionNotifier, Map<int, Session>>((ref) {
   final bridge = ref.watch(isolateBridgeProvider);
-  return SessionNotifier(bridge ?? IsolateBridge());
+  return SessionNotifier(bridge);
 });

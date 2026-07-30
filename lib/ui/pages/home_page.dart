@@ -39,10 +39,6 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   Future<void> _connect(Connection conn, ConnectionGroup group) async {
     final bridge = ref.read(isolateBridgeProvider);
-    if (bridge == null) {
-      _showError('FFI 桥接未初始化');
-      return;
-    }
 
     // 获取密码
     String credential;
@@ -74,6 +70,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         ],
       ),
     );
+    if (!mounted) return;
     if (confirm != true) return;
 
     try {
@@ -163,7 +160,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                       Expanded(
                         child: TerminalPanel(
                           sessionId: _activeSessionId!,
-                          bridge: bridge!,
+                          bridge: bridge,
                         ),
                       ),
                       Divider(height: 1),
