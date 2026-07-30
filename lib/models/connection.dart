@@ -1,3 +1,5 @@
+import 'package:collection/collection.dart';
+
 /// 认证类型
 enum AuthType { password, publicKey }
 
@@ -26,6 +28,25 @@ class Connection {
     this.keepAlive = 30,
     this.favoritePaths = const [],
   });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Connection &&
+          id == other.id &&
+          name == other.name &&
+          host == other.host &&
+          port == other.port &&
+          user == other.user &&
+          authType == other.authType &&
+          savePassword == other.savePassword &&
+          identityFile == other.identityFile &&
+          keepAlive == other.keepAlive &&
+          const ListEquality<String>().equals(favoritePaths, other.favoritePaths);
+
+  @override
+  int get hashCode => Object.hash(id, name, host, port, user, authType,
+      savePassword, identityFile, keepAlive, Object.hashAll(favoritePaths));
 
   Connection copyWith({
     String? id,

@@ -1,17 +1,31 @@
+import 'package:collection/collection.dart';
+
 import 'connection.dart';
 
 class ConnectionGroup {
   final String id;
   final String name;
-  bool expanded;
-  List<Connection> children;
+  final bool expanded;
+  final List<Connection> children;
 
-  ConnectionGroup({
+  const ConnectionGroup({
     required this.id,
-    required this.name,
+    this.name = '',
     this.expanded = true,
     this.children = const [],
   });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConnectionGroup &&
+          id == other.id &&
+          name == other.name &&
+          expanded == other.expanded &&
+          const ListEquality<Connection>().equals(children, other.children);
+
+  @override
+  int get hashCode => Object.hash(id, name, expanded, Object.hashAll(children));
 
   Map<String, dynamic> toJson() => {
         'id': id,

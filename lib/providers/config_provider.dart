@@ -50,7 +50,12 @@ class ConfigNotifier extends StateNotifier<List<ConnectionGroup>> {
   void addConnection(String groupId, Connection conn) {
     state = state.map((g) {
       if (g.id == groupId) {
-        g.children = [...g.children, conn];
+        return ConnectionGroup(
+          id: g.id,
+          name: g.name,
+          expanded: g.expanded,
+          children: [...g.children, conn],
+        );
       }
       return g;
     }).toList();
@@ -60,7 +65,12 @@ class ConfigNotifier extends StateNotifier<List<ConnectionGroup>> {
   void updateConnection(String groupId, Connection conn) {
     state = state.map((g) {
       if (g.id == groupId) {
-        g.children = g.children.map((c) => c.id == conn.id ? conn : c).toList();
+        return ConnectionGroup(
+          id: g.id,
+          name: g.name,
+          expanded: g.expanded,
+          children: g.children.map((c) => c.id == conn.id ? conn : c).toList(),
+        );
       }
       return g;
     }).toList();
@@ -70,7 +80,12 @@ class ConfigNotifier extends StateNotifier<List<ConnectionGroup>> {
   void deleteConnection(String groupId, String connId) {
     state = state.map((g) {
       if (g.id == groupId) {
-        g.children = g.children.where((c) => c.id != connId).toList();
+        return ConnectionGroup(
+          id: g.id,
+          name: g.name,
+          expanded: g.expanded,
+          children: g.children.where((c) => c.id != connId).toList(),
+        );
       }
       return g;
     }).toList();
