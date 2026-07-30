@@ -1,5 +1,6 @@
 pub mod config;
 pub mod error;
+pub mod ffi;
 pub mod keyring;
 pub mod logging;
 pub mod scp;
