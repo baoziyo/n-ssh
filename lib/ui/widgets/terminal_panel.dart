@@ -30,15 +30,20 @@ class _TerminalPanelState extends ConsumerState<TerminalPanel> {
   void initState() {
     super.initState();
 
+    final sshService = ref.read(sshServiceProvider);
+
     // 终端输入（xterm 4.x 的 onOutput 接收 String）→ SshService shell write
     _terminal.onOutput = (String data) {
-      ref.read(sshServiceProvider).shellWrite(widget.sessionId, utf8.encode(data));
+      sshService.shellWrite(widget.sessionId, utf8.encode(data));
     };
 
     // Rust 终端输出（Uint8List）→ xterm.dart（xterm 4.x write 接收 String）
     _outputSub = terminalProvider.output(widget.sessionId).listen((data) {
       _terminal.write(utf8.decode(data));
     });
+
+    // 显式打开 SSH Shell
+    sshService.shellOpen(widget.sessionId, _lastRows, _lastCols);
   }
 
   void _onResize(double width, double height) {

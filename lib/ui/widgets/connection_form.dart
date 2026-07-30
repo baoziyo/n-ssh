@@ -1,17 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../models/connection.dart';
+import '../../services/keyring_service.dart';
 
-class ConnectionForm extends StatefulWidget {
+class ConnectionForm extends ConsumerStatefulWidget {
   final Connection? connection;
 
   const ConnectionForm({super.key, this.connection});
 
   @override
-  State<ConnectionForm> createState() => _ConnectionFormState();
+  ConsumerState<ConnectionForm> createState() => _ConnectionFormState();
 }
 
-class _ConnectionFormState extends State<ConnectionForm> {
+class _ConnectionFormState extends ConsumerState<ConnectionForm> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _nameCtrl;
   late final TextEditingController _hostCtrl;
@@ -148,7 +150,7 @@ class _ConnectionFormState extends State<ConnectionForm> {
 
   void _onSave() {
     if (!_formKey.currentState!.validate()) return;
-    Navigator.of(context).pop(Connection(
+    final conn = Connection(
       id: widget.connection?.id ?? const Uuid().v4(),
       name: _nameCtrl.text,
       host: _hostCtrl.text,
@@ -158,6 +160,12 @@ class _ConnectionFormState extends State<ConnectionForm> {
       savePassword: _savePassword,
       identityFile: _authType == AuthType.publicKey ? _identityFileCtrl.text : null,
       keepAlive: int.tryParse(_keepAliveCtrl.text) ?? 30,
-    ));
+    );
+    if (_savePassword && _passwordCtrl.text.isNotEmpty) {
+      ref.read(keyringServiceProvider).setPassword(
+        _hostCtrl.text, int.parse(_portCtrl.text), _userCtrl.text, _passwordCtrl.text,
+      );
+    }
+    Navigator.of(context).pop(conn);
   }
 }

@@ -7,10 +7,14 @@ import '../../models/session.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/session_provider.dart';
 import '../../ffi/ffi_service.dart';
+import '../../ffi/ffi_helper.dart';
+import '../../services/ssh_service.dart';
+import '../../utils/error_messages.dart';
 import '../widgets/sidebar.dart';
 import '../widgets/terminal_panel.dart';
 import '../widgets/scp_panel.dart';
 import '../widgets/connection_form.dart';
+import '../widgets/hostkey_confirm_dialog.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -75,11 +79,15 @@ class _HomePageState extends ConsumerState<HomePage> {
 
     try {
       final session = await ref.read(sessionProvider.notifier).connect(conn, credential);
-      final sid = switch (session.status) {
-        SessionConnected(id: final id) => id,
-        _ => null,
-      };
-      setState(() => _activeSessionId = sid);
+      setState(() => _activeSessionId = session.id);
+    } on HostKeyException catch (e) {
+      if (!mounted) return;
+      final choice = await showHostKeyDialog(context, host: conn.host, fingerprint: e.message);
+      if (choice == HostKeyChoice.acceptAndSave) {
+        _showError('已接受主机密钥，请重试连接');
+      }
+    } on NsshException catch (e) {
+      _showError(errorMessage(e.code));
     } catch (e) {
       _showError(e.toString());
     }

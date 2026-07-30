@@ -17,6 +17,12 @@ class Session {
     this.status = const SessionConnecting(),
   });
 
+  /// 方便获取已连接 Session 的 ID，未连接时返回 null
+  int? get id => switch (status) {
+    SessionConnected(id: final id) => id,
+    _ => null,
+  };
+
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
