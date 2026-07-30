@@ -1,9 +1,7 @@
-import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/group.dart';
 import '../../models/connection.dart';
-import '../../models/session.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/session_provider.dart';
 import '../../ffi/ffi_service.dart';
@@ -25,7 +23,6 @@ class HomePage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<HomePage> {
   int? _activeSessionId;
-  StreamSubscription<Map<int, Session>>? _sessionSub;
 
   @override
   void initState() {
@@ -37,7 +34,6 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   void dispose() {
-    _sessionSub?.cancel();
     super.dispose();
   }
 

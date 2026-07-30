@@ -5,6 +5,7 @@ import 'ffi/ffi_service.dart';
 import 'ffi/ffi_helper.dart';
 import 'providers/terminal_provider.dart';
 import 'services/config_service.dart';
+import 'services/keyring_service.dart';
 import 'services/ssh_service.dart';
 import 'services/scp_service.dart';
 import 'ui/pages/home_page.dart';
@@ -29,6 +30,7 @@ void main() async {
       overrides: [
         ffiServiceProvider.overrideWithValue(service),
         configServiceProvider.overrideWithValue(ConfigService(service)),
+        keyringServiceProvider.overrideWithValue(KeyringService(service)),
         sshServiceProvider.overrideWithValue(SshService(service, terminalProvider)),
         scpServiceProvider.overrideWithValue(ScpService(service)),
       ],
