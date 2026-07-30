@@ -16,8 +16,8 @@ pub struct SessionHandle {
 }
 
 impl SessionHandle {
-    pub fn exec(&self, cmd: &str, _timeout: Duration) -> Result<ExecResult, NsshError> {
-        crate::ssh::exec::exec(&self.conn.session, cmd)
+    pub fn exec(&self, cmd: &str, timeout: Duration) -> Result<ExecResult, NsshError> {
+        crate::ssh::exec::exec(&self.conn.session, cmd, timeout)
     }
 
     pub fn write(&self, data: &[u8]) {

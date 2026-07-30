@@ -1,5 +1,6 @@
 use ssh2::Session;
 use std::io::Read;
+use std::time::Duration;
 use crate::error::{ErrorCode, NsshError};
 
 pub struct ExecResult {
@@ -9,7 +10,7 @@ pub struct ExecResult {
 }
 
 /// 阻塞执行远程命令
-pub fn exec(session: &Session, command: &str) -> Result<ExecResult, NsshError> {
+pub fn exec(session: &Session, command: &str, timeout: Duration) -> Result<ExecResult, NsshError> {
     let mut channel = session
         .channel_session()
         .map_err(|e| NsshError::new(ErrorCode::Unknown, e.to_string()))?;
@@ -17,6 +18,9 @@ pub fn exec(session: &Session, command: &str) -> Result<ExecResult, NsshError> {
     channel
         .exec(command)
         .map_err(|e| NsshError::new(ErrorCode::Unknown, e.to_string()))?;
+
+    // Set timeout on the session so blocking reads on the channel respect it
+    session.set_timeout(timeout.as_millis() as u32);
 
     let mut stdout = String::new();
     channel

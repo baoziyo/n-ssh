@@ -101,7 +101,8 @@ pub extern "C" fn nssh_exec(
     let result = (|| -> Result<(), NsshError> {
         let cmd = unsafe { cstr_to_str(command)? };
         session::with_session(session_id, |h| {
-            let exec_result = h.exec(cmd, Duration::from_secs(30))?;
+            let timeout = Duration::from_secs(30); // 30s default for exec
+            let exec_result = crate::ssh::exec::exec(&h.conn.session, cmd, timeout)?;
 
             unsafe {
                 *exit_code = exec_result.exit_code;
