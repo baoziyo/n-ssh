@@ -4,10 +4,13 @@ pub mod callbacks;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 use std::ptr;
-use crate::config::models::AuthType;
+use std::sync::{Arc, atomic::AtomicBool};
+use std::time::Duration;
 use crate::error::{ErrorCode, set_last_error, take_last_error, NsshError};
 use crate::keyring::CredentialRepository;
 use crate::session;
+use crate::ssh::auth::PasswordAuth;
+use crate::ssh::connect::ConnectParamsBuilder;
 use self::callbacks::{ShellDataCallback, ProgressCallback};
 
 // ========== 辅助函数 ==========
@@ -31,25 +34,25 @@ pub extern "C" fn nssh_connect(
     host: *const c_char,
     port: u16,
     user: *const c_char,
-    auth_type: u8,
+    _auth_type: u8,
     credential: *const c_char,
     timeout_secs: u32,
 ) -> u32 {
     let result = (|| -> Result<u32, NsshError> {
-        let host = unsafe { cstr_to_str(host)? };
-        let user = unsafe { cstr_to_str(user)? };
-        let credential = unsafe { cstr_to_str(credential)? };
+        let host_str = unsafe { cstr_to_str(host)? };
+        let user_str = unsafe { cstr_to_str(user)? };
+        let credential_str = unsafe { cstr_to_str(credential)? };
 
-        let auth = match auth_type {
-            0 => AuthType::Password,
-            1 => AuthType::PublicKey,
-            _ => return Err(NsshError::new(ErrorCode::Unknown, "未知认证类型")),
-        };
-
-        let conn = crate::ssh::connect::connect(
-            host, port, user, auth, credential, timeout_secs, true,
-        )?;
-        Ok(session::register(conn))
+        let params = ConnectParamsBuilder::new()
+            .host(host_str)
+            .port(port)
+            .user(user_str)
+            .timeout(Duration::from_secs(timeout_secs as u64))
+            .build()?;
+        let auth = PasswordAuth { password: credential_str.to_string() };
+        let conn = crate::ssh::connect::connect(params, &auth)?;
+        let keepalive = Arc::new(AtomicBool::new(true));
+        Ok(session::register(conn, keepalive))
     })();
 
     match result {
@@ -98,9 +101,7 @@ pub extern "C" fn nssh_exec(
     let result = (|| -> Result<(), NsshError> {
         let cmd = unsafe { cstr_to_str(command)? };
         session::with_session(session_id, |h| {
-            let conn = h.conn.as_ref()
-                .ok_or_else(|| NsshError::new(ErrorCode::Unknown, "会话未连接"))?;
-            let exec_result = crate::ssh::exec::exec(&conn.session, cmd)?;
+            let exec_result = h.exec(cmd, Duration::from_secs(30))?;
 
             unsafe {
                 *exit_code = exec_result.exit_code;
@@ -133,17 +134,13 @@ pub extern "C" fn nssh_shell_open(
     data_cb: ShellDataCallback,
 ) -> u8 {
     let result = session::with_session(session_id, |h| {
-        let conn = h.conn.as_ref()
-            .ok_or_else(|| NsshError::new(ErrorCode::Unknown, "会话未连接"))?;
-        let shell_handle = crate::ssh::shell::open_shell(
-            &conn.session,
+        h.open_shell(
             rows,
             cols,
             Box::new(move |data: &[u8]| {
                 data_cb(session_id, data.as_ptr(), data.len() as u32);
             }),
         )?;
-        h.shell = Some(shell_handle);
         Ok(())
     });
 
@@ -169,11 +166,8 @@ pub extern "C" fn nssh_shell_write(
     }
 
     let result = session::with_session(session_id, |h| {
-        let shell = h.shell.as_ref()
-            .ok_or_else(|| NsshError::new(ErrorCode::Unknown, "Shell 未打开"))?;
         let bytes = unsafe { std::slice::from_raw_parts(data, data_len as usize) };
-        shell.stdin_tx.send(bytes.to_vec())
-            .map_err(|e| NsshError::new(ErrorCode::Unknown, format!("写入失败: {}", e)))?;
+        h.write(bytes);
         Ok(())
     });
 
@@ -194,10 +188,7 @@ pub extern "C" fn nssh_shell_resize(
     cols: u16,
 ) -> u8 {
     let result = session::with_session(session_id, |h| {
-        let shell = h.shell.as_ref()
-            .ok_or_else(|| NsshError::new(ErrorCode::Unknown, "Shell 未打开"))?;
-        shell.resize_tx.send((rows, cols))
-            .map_err(|e| NsshError::new(ErrorCode::Unknown, format!("Resize 失败: {}", e)))?;
+        h.resize(rows, cols);
         Ok(())
     });
 
@@ -229,10 +220,8 @@ pub extern "C" fn nssh_scp_upload(
         let local = unsafe { cstr_to_str(local_path)? };
         let remote = unsafe { cstr_to_str(remote_path)? };
         session::with_session(session_id, |h| {
-            let conn = h.conn.as_ref()
-                .ok_or_else(|| NsshError::new(ErrorCode::Unknown, "会话未连接"))?;
             crate::scp::upload::upload(
-                &conn.session,
+                &h.conn.session,
                 local,
                 remote,
                 |_percent, fname, sent, total| {
@@ -270,10 +259,8 @@ pub extern "C" fn nssh_scp_download(
         let remote = unsafe { cstr_to_str(remote_path)? };
         let local = unsafe { cstr_to_str(local_path)? };
         session::with_session(session_id, |h| {
-            let conn = h.conn.as_ref()
-                .ok_or_else(|| NsshError::new(ErrorCode::Unknown, "会话未连接"))?;
             crate::scp::download::download(
-                &conn.session,
+                &h.conn.session,
                 remote,
                 local,
                 |_percent, fname, received, total| {
