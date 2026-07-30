@@ -2,6 +2,7 @@ pub mod config;
 pub mod error;
 pub mod keyring;
 pub mod logging;
+pub mod scp;
 pub mod session;
 pub mod ssh;
 
