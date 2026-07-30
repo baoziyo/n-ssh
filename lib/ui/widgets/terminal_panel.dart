@@ -2,25 +2,24 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:xterm/xterm.dart';
-import '../../ffi/isolate_bridge.dart';
 import '../../providers/terminal_provider.dart';
+import '../../services/ssh_service.dart';
 
-class TerminalPanel extends StatefulWidget {
+class TerminalPanel extends ConsumerStatefulWidget {
   final int sessionId;
-  final IsolateBridge bridge;
 
   const TerminalPanel({
     super.key,
     required this.sessionId,
-    required this.bridge,
   });
 
   @override
-  State<TerminalPanel> createState() => _TerminalPanelState();
+  ConsumerState<TerminalPanel> createState() => _TerminalPanelState();
 }
 
-class _TerminalPanelState extends State<TerminalPanel> {
+class _TerminalPanelState extends ConsumerState<TerminalPanel> {
   final _terminal = Terminal(maxLines: 10000);
   StreamSubscription<Uint8List>? _outputSub;
   int _lastRows = 24;
@@ -31,18 +30,14 @@ class _TerminalPanelState extends State<TerminalPanel> {
   void initState() {
     super.initState();
 
-    // 终端输入（xterm 4.x 的 onOutput 接收 String） → Rust shell write
+    // 终端输入（xterm 4.x 的 onOutput 接收 String）→ SshService shell write
     _terminal.onOutput = (String data) {
-      widget.bridge.shellWrite(widget.sessionId, utf8.encode(data));
+      ref.read(sshServiceProvider).shellWrite(widget.sessionId, utf8.encode(data));
     };
 
-    // Rust 终端输出（Uint8List） → xterm.dart（xterm 4.x write 接收 String）
+    // Rust 终端输出（Uint8List）→ xterm.dart（xterm 4.x write 接收 String）
     _outputSub = terminalProvider.output(widget.sessionId).listen((data) {
       _terminal.write(utf8.decode(data));
-    });
-
-    terminalProvider.setInputHandler((data) {
-      widget.bridge.shellWrite(widget.sessionId, data);
     });
   }
 
@@ -56,7 +51,7 @@ class _TerminalPanelState extends State<TerminalPanel> {
 
       _resizeTimer?.cancel();
       _resizeTimer = Timer(const Duration(milliseconds: 100), () {
-        widget.bridge.shellResize(widget.sessionId, rows, cols);
+        ref.read(sshServiceProvider).shellResize(widget.sessionId, rows, cols);
       });
     }
   }

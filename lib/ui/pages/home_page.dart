@@ -6,7 +6,7 @@ import '../../models/connection.dart';
 import '../../models/session.dart';
 import '../../providers/config_provider.dart';
 import '../../providers/session_provider.dart';
-import '../../ffi/isolate_bridge.dart';
+import '../../ffi/ffi_service.dart';
 import '../widgets/sidebar.dart';
 import '../widgets/terminal_panel.dart';
 import '../widgets/scp_panel.dart';
@@ -38,13 +38,11 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<void> _connect(Connection conn, ConnectionGroup group) async {
-    final bridge = ref.read(isolateBridgeProvider);
-
     // 获取密码
     String credential;
     if (conn.authType == AuthType.password) {
       if (conn.savePassword) {
-        final saved = await bridge.keyringGet(conn.host, conn.port, conn.user);
+        final saved = await ref.read(ffiServiceProvider).keyringGet(conn.host, conn.port, conn.user);
         if (saved == null) {
           _showError('未找到保存的密码，请编辑连接输入密码');
           return;
@@ -76,15 +74,12 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (confirm != true) return;
 
     try {
-      ref.read(sessionProvider.notifier).updateStatus(0, SessionStatus.connecting);
-      final session = await ref.read(sessionProvider.notifier).connect(
-            host: conn.host,
-            port: conn.port,
-            user: conn.user,
-            authType: conn.authType == AuthType.password ? 0 : 1,
-            credential: credential,
-          );
-      setState(() => _activeSessionId = session.id);
+      final session = await ref.read(sessionProvider.notifier).connect(conn, credential);
+      final sid = switch (session.status) {
+        SessionConnected(id: final id) => id,
+        _ => null,
+      };
+      setState(() => _activeSessionId = sid);
     } catch (e) {
       _showError(e.toString());
     }
@@ -141,8 +136,6 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   Widget build(BuildContext context) {
-    final bridge = ref.watch(isolateBridgeProvider);
-
     return Scaffold(
       body: Row(
         children: [
@@ -162,7 +155,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                       Expanded(
                         child: TerminalPanel(
                           sessionId: _activeSessionId!,
-                          bridge: bridge,
                         ),
                       ),
                       Divider(height: 1),

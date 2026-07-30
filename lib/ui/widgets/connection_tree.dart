@@ -99,7 +99,7 @@ class _GroupTileState extends State<_GroupTile> {
         ),
         if (_expanded)
           ...widget.group.children.map((conn) {
-            final isConnected = widget.sessions.values.any((s) => s.host == conn.host && s.status == SessionStatus.connected);
+            final isConnected = widget.sessions.values.any((s) => s.host == conn.host && s.status is SessionConnected);
             return _ConnectionTile(
               connection: conn,
               isConnected: isConnected,

@@ -1,21 +1,28 @@
-/// 会话状态
-enum SessionStatus { connecting, connected, disconnected, error }
+sealed class SessionStatus { const SessionStatus(); }
+class SessionConnecting extends SessionStatus { const SessionConnecting(); }
+class SessionConnected extends SessionStatus { final int id; const SessionConnected(this.id); }
+class SessionDisconnected extends SessionStatus { const SessionDisconnected(); }
+class SessionError extends SessionStatus { final String message; const SessionError(this.message); }
 
-/// 活跃的 SSH 会话
 class Session {
-  final int id;
   final String host;
   final int port;
   final String user;
   SessionStatus status;
-  String? errorMessage;
 
   Session({
-    required this.id,
     required this.host,
     required this.port,
     required this.user,
-    this.status = SessionStatus.connecting,
-    this.errorMessage,
+    this.status = const SessionConnecting(),
   });
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Session && host == other.host && port == other.port
+          && user == other.user && status.runtimeType == other.status.runtimeType;
+
+  @override
+  int get hashCode => Object.hash(host, port, user, status.runtimeType);
 }

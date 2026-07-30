@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:window_manager/window_manager.dart';
-import 'ffi/isolate_bridge.dart';
+import 'ffi/ffi_service.dart';
+import 'ffi/ffi_helper.dart';
+import 'providers/terminal_provider.dart';
+import 'services/config_service.dart';
+import 'services/ssh_service.dart';
+import 'services/scp_service.dart';
 import 'ui/pages/home_page.dart';
 import 'ui/theme/app_theme.dart';
 import 'providers/theme_provider.dart';
@@ -14,14 +19,18 @@ void main() async {
   await windowManager.setMinimumSize(const Size(900, 600));
   await windowManager.setSize(const Size(1200, 800));
 
-  // 初始化 FFI 桥接
-  final bridge = IsolateBridge();
-  await bridge.initialize();
+  // 初始化 FFI
+  final ffi = NsshFFI();
+  ffi.initLogging();
+  final service = FfiService(ffi, terminalProvider);
 
   runApp(
     ProviderScope(
       overrides: [
-        isolateBridgeProvider.overrideWithValue(bridge),
+        ffiServiceProvider.overrideWithValue(service),
+        configServiceProvider.overrideWithValue(ConfigService(service)),
+        sshServiceProvider.overrideWithValue(SshService(service, terminalProvider)),
+        scpServiceProvider.overrideWithValue(ScpService(service)),
       ],
       child: const NsshApp(),
     ),

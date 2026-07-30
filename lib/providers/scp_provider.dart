@@ -1,14 +1,13 @@
 import 'dart:async';
-import 'dart:ffi';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../models/scp_task.dart';
-import '../ffi/isolate_bridge.dart';
+import '../services/scp_service.dart';
 
 class ScpNotifier extends StateNotifier<List<ScpTask>> {
-  final IsolateBridge _bridge;
+  final ScpService _scp;
 
-  ScpNotifier(this._bridge) : super([]);
+  ScpNotifier(this._scp) : super([]);
 
   Future<void> upload(int sessionId, String localPath, String remotePath) async {
     final task = ScpTask(
@@ -21,7 +20,15 @@ class ScpNotifier extends StateNotifier<List<ScpTask>> {
     state = [...state, task];
 
     try {
-      await _bridge.scpUpload(sessionId, localPath, remotePath, nullptr);
+      await _scp.upload(sessionId, localPath, remotePath, onProgress: (progress) {
+        final idx = state.indexWhere((t) => t.id == task.id);
+        if (idx >= 0) {
+          state[idx].progress = progress.percent / 100.0;
+          state[idx].bytesTransferred = progress.bytesSent;
+          state[idx].totalBytes = progress.totalBytes;
+          state = [...state];
+        }
+      });
       task.complete();
     } catch (e) {
       task.fail(e.toString());
@@ -40,7 +47,15 @@ class ScpNotifier extends StateNotifier<List<ScpTask>> {
     state = [...state, task];
 
     try {
-      await _bridge.scpDownload(sessionId, remotePath, localPath, nullptr);
+      await _scp.download(sessionId, remotePath, localPath, onProgress: (progress) {
+        final idx = state.indexWhere((t) => t.id == task.id);
+        if (idx >= 0) {
+          state[idx].progress = progress.percent / 100.0;
+          state[idx].bytesTransferred = progress.bytesSent;
+          state[idx].totalBytes = progress.totalBytes;
+          state = [...state];
+        }
+      });
       task.complete();
     } catch (e) {
       task.fail(e.toString());
@@ -61,6 +76,5 @@ class ScpNotifier extends StateNotifier<List<ScpTask>> {
 }
 
 final scpProvider = StateNotifierProvider<ScpNotifier, List<ScpTask>>((ref) {
-  final bridge = ref.watch(isolateBridgeProvider);
-  return ScpNotifier(bridge);
+  return ScpNotifier(ref.watch(scpServiceProvider));
 });
