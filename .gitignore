@@ -44,3 +44,6 @@ rust/target/
 
 # macOS ephemeral
 macos/Flutter/ephemeral/
+
+# Superpowers (SDD scratch)
+.superpowers/
