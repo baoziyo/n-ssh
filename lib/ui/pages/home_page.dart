@@ -59,8 +59,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     }
 
     // 连接前确认
+    final ctx = context;
     final confirm = await showDialog<bool>(
-      context: context,
+      // ignore: use_build_context_synchronously
+      context: ctx,
       builder: (ctx) => AlertDialog(
         title: Text('连接 ${conn.name}'),
         content: Text('${conn.user}@${conn.host}:${conn.port}'),
