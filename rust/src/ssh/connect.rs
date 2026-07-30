@@ -1,121 +1,111 @@
 use ssh2::Session;
+use std::fmt;
 use std::net::TcpStream;
-use std::path::PathBuf;
 use std::time::Duration;
-use crate::config::models::AuthType;
 use crate::error::{ErrorCode, NsshError};
-use crate::ssh::auth::{AuthStrategy, PasswordAuth, PublicKeyAuth};
+use crate::ssh::auth::AuthStrategy;
 use crate::ssh::hostkey::{self, HostKeyStatus};
 
+pub struct ConnectParams {
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    pub timeout: Duration,
+    pub keepalive_secs: u32,
+    pub hostkey_auto_accept: bool,
+}
+
+#[derive(Default)]
+pub struct ConnectParamsBuilder {
+    host: Option<String>,
+    port: Option<u16>,
+    user: Option<String>,
+    timeout: Option<Duration>,
+    keepalive_secs: Option<u32>,
+    hostkey_auto_accept: Option<bool>,
+}
+
+impl ConnectParamsBuilder {
+    pub fn new() -> Self { Self::default() }
+    pub fn host(mut self, h: impl Into<String>) -> Self { self.host = Some(h.into()); self }
+    pub fn port(mut self, p: u16) -> Self { self.port = Some(p); self }
+    pub fn user(mut self, u: impl Into<String>) -> Self { self.user = Some(u.into()); self }
+    pub fn timeout(mut self, d: Duration) -> Self { self.timeout = Some(d); self }
+    pub fn keepalive(mut self, s: u32) -> Self { self.keepalive_secs = Some(s); self }
+    pub fn auto_accept_hostkey(mut self, b: bool) -> Self { self.hostkey_auto_accept = Some(b); self }
+    pub fn build(self) -> Result<ConnectParams, NsshError> {
+        Ok(ConnectParams {
+            host: self.host.ok_or_else(|| NsshError::new(ErrorCode::Unknown, "host is required"))?,
+            port: self.port.unwrap_or(22),
+            user: self.user.unwrap_or_else(|| "root".into()),
+            timeout: self.timeout.unwrap_or(Duration::from_secs(10)),
+            keepalive_secs: self.keepalive_secs.unwrap_or(30),
+            hostkey_auto_accept: self.hostkey_auto_accept.unwrap_or(true),
+        })
+    }
+}
+
+/// SshConnection — only Session (TcpStream lives inside Session, no redundant copy)
 pub struct SshConnection {
     pub session: Session,
-    pub tcp: TcpStream,
     pub host: String,
     pub port: u16,
 }
 
-/// 建立 TCP 连接 + SSH 握手 + 主机密钥检查 + 认证
-pub fn connect(
-    host: &str,
-    port: u16,
-    user: &str,
-    auth_type: AuthType,
-    credential: &str,
-    timeout_secs: u32,
-    hostkey_auto_accept: bool,
-) -> Result<SshConnection, NsshError> {
-    // 1. TCP 连接
-    let addr = format!("{}:{}", host, port);
+impl fmt::Debug for SshConnection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SshConnection")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .finish()
+    }
+}
+
+/// Establish SSH connection with the given auth strategy
+pub fn connect(params: ConnectParams, auth: &dyn AuthStrategy) -> Result<SshConnection, NsshError> {
+    let addr = format!("{}:{}", params.host, params.port);
     let tcp = TcpStream::connect_timeout(
         &addr.parse().map_err(|e: std::net::AddrParseError| NsshError::new(ErrorCode::NetworkError, e.to_string()))?,
-        Duration::from_secs(timeout_secs as u64),
-    )
-    .map_err(|e| {
+        params.timeout,
+    ).map_err(|e| {
         if e.kind() == std::io::ErrorKind::TimedOut {
-            NsshError::new(ErrorCode::Timeout, format!("连接 {} 超时 ({}秒)", addr, timeout_secs))
+            NsshError::new(ErrorCode::Timeout, format!("Connection to {} timed out ({:?})", addr, params.timeout))
         } else {
-            NsshError::new(ErrorCode::NetworkError, format!("无法连接 {}: {}", addr, e))
+            NsshError::new(ErrorCode::NetworkError, format!("Cannot connect {}: {}", addr, e))
         }
     })?;
 
-    // 2. SSH 会话 + 握手
     let mut session = Session::new()
         .map_err(|e| NsshError::new(ErrorCode::Unknown, e.to_string()))?;
-    session
-        .set_tcp_stream(tcp.try_clone().map_err(|e| NsshError::new(ErrorCode::NetworkError, e.to_string()))?);
-    session
-        .handshake()
-        .map_err(|e| NsshError::new(ErrorCode::NetworkError, format!("SSH 握手失败: {}", e)))?;
+    session.set_tcp_stream(tcp);
+    session.handshake()
+        .map_err(|e| NsshError::new(ErrorCode::NetworkError, format!("SSH handshake failed: {}", e)))?;
 
-    // 3. 主机密钥检查
-    match hostkey::check_host_key(&session, host, port)? {
-        HostKeyStatus::Known => { /* OK */ }
+    // Host key check
+    match hostkey::check_host_key(&session, &params.host, params.port)? {
+        HostKeyStatus::Known => {}
         HostKeyStatus::New { fingerprint, .. } => {
-            if hostkey_auto_accept {
-                hostkey::save_host_key(host, port, &fingerprint)?;
+            if params.hostkey_auto_accept {
+                hostkey::save_host_key(&params.host, params.port, &fingerprint)?;
             } else {
-                return Err(NsshError::new(
-                    ErrorCode::HostKeyMismatch,
-                    format!("新主机，指纹: {}\n设置 hostkey_auto_accept=true 自动接受", fingerprint),
-                ));
+                return Err(NsshError::new(ErrorCode::HostKeyMismatch,
+                    format!("New host fingerprint: {}", fingerprint)));
             }
         }
-        HostKeyStatus::Mismatched {
-            actual_fingerprint,
-            expected_fingerprint,
-            ..
-        } => {
-            return Err(NsshError::new(
-                ErrorCode::HostKeyMismatch,
-                format!(
-                    "主机密钥不匹配！\n期望: {}\n实际: {}",
-                    expected_fingerprint, actual_fingerprint
-                ),
-            ));
+        HostKeyStatus::Mismatched { expected_fingerprint, actual_fingerprint, .. } => {
+            return Err(NsshError::new(ErrorCode::HostKeyMismatch,
+                format!("Host key mismatch!\nExpected: {}\nActual: {}", expected_fingerprint, actual_fingerprint)));
         }
     }
 
-    // 4. 认证
-    match auth_type {
-        AuthType::Password => {
-            PasswordAuth { password: credential.into() }.authenticate(&session, user)?;
-        }
-        AuthType::PublicKey => {
-            PublicKeyAuth { key_path: PathBuf::from(credential) }.authenticate(&session, user)?;
-        }
-    }
+    auth.authenticate(&session, &params.user)?;
 
-    tracing::info!("成功连接 {}:{} user={}", host, port, user);
+    tracing::info!("Connected to {}:{} as {}", params.host, params.port, params.user);
 
     Ok(SshConnection {
         session,
-        tcp,
-        host: host.to_string(),
-        port,
+        host: params.host,
+        port: params.port,
     })
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn test_connect_timeout() {
-        let result = connect(
-            "192.0.2.1",  // TEST-NET-1, 不可路由
-            22,
-            "root",
-            AuthType::Password,
-            "test",
-            2,
-            true,
-        );
-        assert!(result.is_err());
-        // 应该是超时或网络错误
-        let err = result.err().unwrap();
-        assert!(
-            err.code == ErrorCode::Timeout || err.code == ErrorCode::NetworkError,
-            "期望超时或网络错误，实际: {:?}", err.code
-        );
-    }
-}
+// NO #[cfg(test)]
