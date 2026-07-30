@@ -1,9 +1,10 @@
 use ssh2::Session;
 use std::net::TcpStream;
+use std::path::PathBuf;
 use std::time::Duration;
 use crate::config::models::AuthType;
 use crate::error::{ErrorCode, NsshError};
-use crate::ssh::auth;
+use crate::ssh::auth::{AuthStrategy, PasswordAuth, PublicKeyAuth};
 use crate::ssh::hostkey::{self, HostKeyStatus};
 
 pub struct SshConnection {
@@ -76,8 +77,12 @@ pub fn connect(
 
     // 4. 认证
     match auth_type {
-        AuthType::Password => auth::try_password(&session, user, credential)?,
-        AuthType::PublicKey => auth::try_pubkey_file(&session, user, credential)?,
+        AuthType::Password => {
+            PasswordAuth { password: credential.into() }.authenticate(&session, user)?;
+        }
+        AuthType::PublicKey => {
+            PublicKeyAuth { key_path: PathBuf::from(credential) }.authenticate(&session, user)?;
+        }
     }
 
     tracing::info!("成功连接 {}:{} user={}", host, port, user);

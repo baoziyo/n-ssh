@@ -6,6 +6,7 @@ use std::os::raw::c_char;
 use std::ptr;
 use crate::config::models::AuthType;
 use crate::error::{ErrorCode, set_last_error, take_last_error, NsshError};
+use crate::keyring::CredentialRepository;
 use crate::session;
 use self::callbacks::{ShellDataCallback, ProgressCallback};
 
@@ -358,7 +359,8 @@ pub extern "C" fn nssh_keyring_set(
         let host = unsafe { cstr_to_str(host)? };
         let user = unsafe { cstr_to_str(user)? };
         let password = unsafe { cstr_to_str(password)? };
-        crate::keyring::set_password(host, port, user, password)
+        let repo = crate::keyring::KeyringRepository;
+        repo.set_password(host, port, user, password)
     })();
 
     match result {
@@ -385,7 +387,8 @@ pub extern "C" fn nssh_keyring_get(
     match (|| -> Result<String, NsshError> {
         let host = unsafe { cstr_to_str(host)? };
         let user = unsafe { cstr_to_str(user)? };
-        crate::keyring::get_password(host, port, user)
+        let repo = crate::keyring::KeyringRepository;
+        repo.get_password(host, port, user)
     })() {
         Ok(pwd) => into_raw_ptr(pwd),
         Err(e) => {
@@ -409,7 +412,8 @@ pub extern "C" fn nssh_keyring_delete(
     let result = (|| -> Result<(), NsshError> {
         let host = unsafe { cstr_to_str(host)? };
         let user = unsafe { cstr_to_str(user)? };
-        crate::keyring::delete_password(host, port, user)
+        let repo = crate::keyring::KeyringRepository;
+        repo.delete_password(host, port, user)
     })();
 
     match result {
